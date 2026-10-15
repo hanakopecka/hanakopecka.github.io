@@ -18,6 +18,18 @@ body {
 .headline {
 	padding: 30px 0;
 }
+#scroll {
+    overflow: scroll;
+    height: 250px;
+    /*width: 150px;*/
+    border: 1px dotted #b94a48;
+    padding: 1em;
+    scrollbar-color:  rgb(185, 74, 72) rgba(255, 255, 255, 0.9);
+}
+
+#output {
+    padding: 1rem 0;
+}
 
 .headline > .container > h1 {
 	font-size: 60px;
