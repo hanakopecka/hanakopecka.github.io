@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>BES Visualisation</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <link rel="stylesheet" href="style.css?v=no-caption1">
+</head>
+<body>
+
+<h1>Sympathy with sides in Israeli-Palestinian conflict according to Gender</h1>
+<p class="intro">Responses to the question "Which side in the Israeli-Palestinian conflict, if any, do you sympathise with more?", broken down by gender.
+    <br>
+    You can filter the responses by age group or political party using the options below.</p>
+
+<div id="visualisation">
+    <p class="status" id="status">Loading Israel-Palestine responses…</p>
+    <fieldset id="age-filter" class="age-filter" hidden>
+        <legend>Age group</legend>
+    </fieldset>
+    <fieldset id="party-filter" class="party-filter" hidden>
+        <legend>Party identification</legend>
+    </fieldset>
+    <svg id="party-chart" viewBox="0 0 1040 520" role="img" aria-label="Bar chart of weighted Israel-Palestine responses" hidden>
+        <g id="plot" transform="translate(400,44)"></g>
+        <text class="axis-title" x="636" y="508" text-anchor="middle">Weighted percentage</text>
+    </svg>
+    <p class="caption" id="caption"></p>
+    <p class="footnote">Data source: Fieldhouse, E., J. Green, G. Evans, J. Mellon, C. Prosser, J. Bailey, R. de Geus, H. Schmitt, C. van der Eijk, J. Griffiths, &amp; S. Perrett. (2026) British Election Study Internet Panel Waves 1-31. DOI: 10.5255/UKDA-SN-8202-<br>Accessible colour scheme source: https://analysisfunction.civilservice.gov.uk/support/communicating-analysis/introduction-to-data-visualisation-e-learning/data-visualisation-e-learning-module-3-accessibility-and-colour-palettes/<br>Weighted percentages are shown.</p>
+</div>
+
+<script src="main.js?v=cleanup1"></script>
+<script>
+    const chartWidth = 1040;
+    const chartHeight = 520;
+    const margin = { top: 44, right: 168, bottom: 48, left: 400 };
+    const responseOrder = [
+        "Much more with the Israeli side",
+        "A little more with the Israeli side",
+        "Neither side or both equally",
+        "A little more with the Palestinian side",
+        "Much more with the Palestinian side",
+        "Don't know",
+        "Missing"
+    ];
+
+    const genderOrder = ["Female", "Male", "Missing"];
+
+    let fullFrequencies = [];
+    let surveyRows = [];
+    let selectedAgeGroup = "All";
+    let selectedPartyId = "All";
+    const ageGroups = ["All", "18-25", "26-35", "36-45", "46-55", "56-65", "66+"];
+    const partyOrder = [
+        "Conservative",
+        "Labour",
+        "Liberal Democrat",
+        "Scottish National Party (SNP)",
+        "Plaid Cymru",
+        "Green Party",
+        "Brexit Party/Reform UK",
+        "Other",
+        "No - none",
+        "Don't know",
+        "Missing"
+    ];
+
+    loadSurveyRows().then(rows => {
+        surveyRows = rows;
+        renderAgeFilter();
+        renderPartyFilter();
+        applyFilters();
+
+        document.getElementById("status").remove();
+    }).catch(error => {
+        document.getElementById("status").textContent = "Could not load converted_dataset.csv. Serve this folder over HTTP and try again.";
+        console.error(error);
+    });
+
+    function renderAgeFilter() {
+        const fieldset = document.getElementById("age-filter");
+        fieldset.hidden = false;
+        ageGroups.forEach(group => {
+            const label = document.createElement("label");
+            const input = document.createElement("input");
+            input.type = "radio";
+            input.name = "ageGroup";
+            input.value = group;
+            input.checked = group === "All";
+            input.addEventListener("change", () => {
+                if (input.checked) {
+                    selectedAgeGroup = group;
+                    applyFilters();
+                }
+            });
+            label.appendChild(input);
+            label.appendChild(document.createTextNode(group));
+            fieldset.appendChild(label);
+        });
+    }
+
+    function partyValue(d) {
+        const value = (d.partyId ?? "").trim();
+        return value === "" ? "Missing" : value;
+    }
+
+    function renderPartyFilter() {
+        const fieldset = document.getElementById("party-filter");
+        fieldset.hidden = false;
+        const present = new Set(surveyRows.map(partyValue));
+        const parties = ["All", ...partyOrder.filter(party => present.has(party)), ...[...present].filter(party => !partyOrder.includes(party)).sort()];
+        parties.forEach(party => {
+            const label = document.createElement("label");
+            const input = document.createElement("input");
+            input.type = "radio";
+            input.name = "partyId";
+            input.value = party;
+            input.checked = party === "All";
+            input.addEventListener("change", () => {
+                if (input.checked) {
+                    selectedPartyId = party;
+                    applyFilters();
+                }
+            });
+            label.appendChild(input);
+            label.appendChild(document.createTextNode(party));
+            fieldset.appendChild(label);
+        });
+    }
+
+    function applyFilters() {
+        const rows = surveyRows.filter(d => {
+            const ageMatches = selectedAgeGroup === "All" || (d.ageGroup ?? "").trim() === selectedAgeGroup;
+            const partyMatches = selectedPartyId === "All" || partyValue(d) === selectedPartyId;
+            return ageMatches && partyMatches;
+        });
+        fullFrequencies = preprocessIsraelPalestine(rows);
+        drawFrequencyChart(fullFrequencies);
+    }
+
+    function orderCategories(rows) {
+        return [...rows].sort((a, b) => {
+            const ai = responseOrder.indexOf(a.mii);
+            const bi = responseOrder.indexOf(b.mii);
+            return (ai === -1 ? responseOrder.length : ai) - (bi === -1 ? responseOrder.length : bi)
+                || d3.ascending(a.mii, b.mii);
+        });
+    }
+
+    function drawFrequencyChart(frequencies) {
+        frequencies = orderCategories(frequencies);
+        const innerWidth = chartWidth - margin.left - margin.right;
+        const innerHeight = chartHeight - margin.top - margin.bottom;
+        const total = d3.sum(fullFrequencies, d => d.weight);
+
+        const svg = d3.select("#party-chart").attr("hidden", null);
+        const plot = d3.select("#plot");
+        plot.selectAll("*").remove();
+
+        if (frequencies.length === 0 || total === 0) {
+            d3.select("#caption").text(`No respondents match ${filterDescription()}.`);
+            return;
+        }
+
+        const y = d3.scaleBand()
+            .domain(frequencies.map(d => d.mii))
+            .range([0, innerHeight])
+            .padding(0.18);
+
+        const genderShare = (gender) => d3.max(
+            frequencies.flatMap(d => (d.segments || []).filter(segment => segment.gender === gender)),
+            segment => 100 * segment.weight / total
+        ) || 0;
+
+        const x = d3.scaleLinear()
+            .domain([-genderShare("Female"), genderShare("Male")])
+            .nice()
+            .range([0, innerWidth]);
+
+        const center = x(0);
+        const towardAxis = Math.min(center, innerWidth - center) * 0.18;
+
+        plot.append("text")
+            .attr("class", "gender-heading")
+            .attr("x", center / 2 + towardAxis)
+            .attr("y", -16)
+            .attr("text-anchor", "middle")
+            .attr("fill", "#12436D")
+            .text("Female");
+
+        plot.append("text")
+            .attr("class", "gender-heading")
+            .attr("x", (center + innerWidth) / 2 - towardAxis)
+            .attr("y", -16)
+            .attr("text-anchor", "middle")
+            .attr("fill", "#28A197")
+            .text("Male");
+
+        plot.append("g")
+            .attr("class", "axis category")
+            .call(d3.axisLeft(y).tickSize(0).tickFormat(name => {
+                const row = frequencies.find(d => d.mii === name);
+                const share = row ? 100 * row.weight / total : 0;
+                return `${name} (${share.toFixed(1)}%)`;
+            }))
+            .call(g => g.select(".domain").remove());
+
+        const parts = frequencies.flatMap(d => {
+            const segments = [...(d.segments || [])].sort((a, b) => {
+                const ai = genderOrder.indexOf(a.gender);
+                const bi = genderOrder.indexOf(b.gender);
+                return (ai === -1 ? genderOrder.length : ai) - (bi === -1 ? genderOrder.length : bi)
+                    || d3.ascending(a.gender, b.gender);
+            });
+
+            return segments.map(segment => ({
+                mii: d.mii,
+                gender: segment.gender,
+                count: segment.count,
+                weight: segment.weight
+            }));
+        });
+
+        plot.selectAll("rect.bar")
+            .data(parts)
+            .join("rect")
+            .attr("class", "bar")
+            .attr("x", d => d.gender === "Female" ? x(-100 * d.weight / total) : x(0))
+            .attr("y", d => y(d.mii))
+            .attr("height", y.bandwidth())
+            .attr("width", d => d.gender === "Female"
+                ? Math.max(0, x(0) - x(-100 * d.weight / total))
+                : Math.max(0, x(100 * d.weight / total) - x(0)))
+            .attr("fill", d => d.gender === "Female" ? "#12436D" : "#28A197")
+            .append("title")
+            .text(d => `${d.mii}, ${d.gender}: ${(100 * d.weight / total).toFixed(1)}% weighted (${d.count.toLocaleString()} respondents)`);
+
+        const segmentWidth = d => d.gender === "Female"
+            ? Math.max(0, x(0) - x(-100 * d.weight / total))
+            : Math.max(0, x(100 * d.weight / total) - x(0));
+        const labelFits = d => segmentWidth(d) >= 52;
+
+        plot.selectAll("text.segment-value")
+            .data(parts)
+            .join("text")
+            .attr("class", "segment-value")
+            .attr("x", d => {
+                if (labelFits(d)) {
+                    return d.gender === "Female"
+                        ? (x(-100 * d.weight / total) + x(0)) / 2
+                        : (x(0) + x(100 * d.weight / total)) / 2;
+                }
+                return d.gender === "Female"
+                    ? x(-100 * d.weight / total) - 4
+                    : x(100 * d.weight / total) + 4;
+            })
+            .attr("y", d => y(d.mii) + y.bandwidth() / 2)
+            .attr("dy", "0.35em")
+            .attr("text-anchor", d => labelFits(d) ? "middle" : (d.gender === "Female" ? "end" : "start"))
+            .attr("fill", d => labelFits(d) && d.gender === "Female" ? "#ffffff" : "#1d2433")
+            .text(d => `${(100 * d.weight / total).toFixed(1)}%`);
+
+        plot.append("g")
+            .attr("class", "axis")
+            .attr("transform", `translate(0,${innerHeight})`)
+            .call(d3.axisBottom(x).ticks(6).tickFormat(d => `${Math.abs(d)}%`));
+
+        plot.append("line")
+            .attr("class", "gender-boundary")
+            .attr("x1", x(0))
+            .attr("x2", x(0))
+            .attr("y1", 0)
+            .attr("y2", innerHeight);
+
+        const dontKnowIndex = frequencies.findIndex(d => d.mii === "Don't know");
+        if (dontKnowIndex !== -1) {
+            const dontKnowY = y("Don't know");
+            const previous = dontKnowIndex > 0 ? frequencies[dontKnowIndex - 1] : null;
+            const separatorY = previous
+                ? (y(previous.mii) + y.bandwidth() + dontKnowY) / 2
+                : Math.max(0, dontKnowY - y.step() * y.padding() / 2);
+            plot.append("line")
+                .attr("class", "category-separator")
+                .attr("x1", -margin.left + 16)
+                .attr("x2", innerWidth)
+                .attr("y1", separatorY)
+                .attr("y2", separatorY);
+        }
+
+        const scaleNames = frequencies
+            .map(d => d.mii)
+            .filter(name => name !== "Don't know" && name !== "Missing" && name !== "Other" && name !== "Missing / Other");
+        if (scaleNames.length > 0) {
+            const arrowX = innerWidth + 22;
+            const arrowTop = y(scaleNames[0]);
+            const arrowBottom = y(scaleNames[scaleNames.length - 1]) + y.bandwidth();
+
+            plot.append("defs")
+                .append("marker")
+                .attr("id", "side-scale-arrow")
+                .attr("viewBox", "0 0 10 10")
+                .attr("refX", 5)
+                .attr("refY", 5)
+                .attr("markerWidth", 7)
+                .attr("markerHeight", 7)
+                .attr("orient", "auto-start-reverse")
+                .append("path")
+                .attr("d", "M 0 0 L 10 5 L 0 10 z")
+                .attr("fill", "#334155");
+
+            plot.append("line")
+                .attr("class", "scale-arrow")
+                .attr("x1", arrowX)
+                .attr("x2", arrowX)
+                .attr("y1", arrowTop)
+                .attr("y2", arrowBottom)
+                .attr("marker-start", "url(#side-scale-arrow)")
+                .attr("marker-end", "url(#side-scale-arrow)");
+
+            plot.append("text")
+                .attr("class", "scale-label")
+                .attr("x", arrowX + 12)
+                .attr("y", arrowTop)
+                .attr("dy", "0.35em")
+                .text("Israeli side");
+
+            plot.append("text")
+                .attr("class", "scale-label")
+                .attr("x", arrowX + 12)
+                .attr("y", arrowBottom)
+                .attr("dy", "0.35em")
+                .text("Palestinian side");
+        }
+
+        d3.select("#caption").text("");
+    }
+
+    function filterDescription() {
+        const groupLabel = selectedAgeGroup === "All" ? "all age groups" : `age group ${selectedAgeGroup}`;
+        const partyLabel = selectedPartyId === "All" ? "all party identifications" : `party identification ${selectedPartyId}`;
+        return `${groupLabel} and ${partyLabel}`;
+    }
+</script>
+</body>
+</html>

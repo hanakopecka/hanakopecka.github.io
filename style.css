@@ -1,0 +1,141 @@
+body {
+    margin: 0;
+    font-family: "Segoe UI", Tahoma, sans-serif;
+    color: #1d2433;
+    background: #f6f7f9;
+}
+
+h1 {
+    margin: 24px 32px 8px;
+    font-size: 1.6rem;
+    font-weight: 650;
+}
+
+.intro {
+    margin: 0 32px 16px;
+    max-width: 980px;
+    color: #334155;
+    font-size: 1rem;
+    line-height: 1.45;
+}
+
+#visualisation {
+    margin: 8px 32px 32px;
+    max-width: 980px;
+}
+
+#visualisation svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #fff;
+    border: 1px solid #e2e6ec;
+}
+
+#visualisation svg[hidden] {
+    display: none;
+}
+
+.status,
+.caption {
+    color: #4b5565;
+}
+
+.caption:empty {
+    display: none;
+}
+
+.footnote {
+    margin: 8px 0 0;
+    color: #4b5565;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.gender-heading {
+    font-size: 18px;
+    font-weight: 650;
+}
+
+
+.age-filter,
+.party-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin: 0 0 12px;
+    padding: 8px 12px 10px;
+    border: 1px solid #c5ced9;
+    background: #fff;
+}
+
+.age-filter[hidden],
+.party-filter[hidden] {
+    display: none;
+}
+
+.age-filter legend,
+.party-filter legend {
+    padding: 0 4px;
+    color: #334155;
+    font-size: 13px;
+}
+
+.age-filter label,
+.party-filter label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #1d2433;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.axis text {
+    font-size: 12px;
+    fill: #334155;
+}
+
+.axis.category text {
+    font-size: 16px;
+}
+
+.axis path,
+.axis line {
+    stroke: #cbd5e1;
+}
+
+.segment-value {
+    font-size: 15px;
+    pointer-events: none;
+}
+
+.axis-title {
+    font-size: 13px;
+    fill: #334155;
+}
+
+.bar {
+    stroke: #d6dbe3;
+    stroke-width: 0.6;
+}
+
+.gender-boundary {
+    stroke: #334155;
+    stroke-width: 1;
+}
+
+.category-separator {
+    stroke: #94a3b8;
+    stroke-width: 1;
+}
+
+.scale-arrow {
+    stroke: #334155;
+    stroke-width: 1.5;
+}
+
+.scale-label {
+    font-size: 12px;
+    fill: #1d2433;
+}
